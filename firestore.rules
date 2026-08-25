@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Just-for-fun app: anyone with the link can read and post. Guard rails only: shape + size.
+    match /kv/{key} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasOnly(['value', 'updatedAt'])
+                   && request.resource.data.value is string
+                   && request.resource.data.value.size() < 400000;
+    }
+    match /groups/{gid}/messages/{mid} {
+      allow read: if true;
+      allow create: if request.resource.data.name is string && request.resource.data.name.size() <= 20
+                    && request.resource.data.type in ['text', 'image', 'gif', 'checkin']
+                    && request.resource.data.ts is number
+                    && (!('text' in request.resource.data) || request.resource.data.text.size() <= 2000)
+                    && (!('url' in request.resource.data) || request.resource.data.url.size() <= 1000);
+      // only reactions can change after posting
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
+      allow delete: if false;
+    }
+  }
+}
